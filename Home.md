@@ -1,108 +1,61 @@
-using System;
-using System.Net.Http;
-using System.Threading.Tasks;
-using Microsoft.Azure.WebJobs;
-using Microsoft.Extensions.Logging;
-using Polly;
-using Polly.Retry;
-using System.Net;
-using System.Collections.Generic;
-using System.Threading;
-using Polly.Timeout;
-
-namespace YourNamespace
-{
-    public class RestServiceCaller
-    {
-        private readonly HttpClient _httpClient;
-        private readonly ILogger _logger;
-        private readonly List<string> _apiKeys;
-        private int _currentKeyIndex;
-
-        public RestServiceCaller(IHttpClientFactory httpClientFactory, ILogger<RestServiceCaller> logger)
-        {
-            _httpClient = httpClientFactory.CreateClient();
-            _logger = logger;
-            _apiKeys = new List<string> { "keya", "keyb", "keyc" };
-            _currentKeyIndex = 0;
-        }
-
-        [FunctionName("CallRestService")]
-        public async Task Run(
-            [TimerTrigger("0 */5 * * * *")] TimerInfo myTimer,
-            ILogger log)
-        {
-            // Define overall timeout policy (10 seconds)
-            var timeoutPolicy = Policy.TimeoutAsync<HttpResponseMessage>(
-                TimeSpan.FromSeconds(10),
-                TimeoutStrategy.Optimistic,
-                onTimeoutAsync: async (context, timespan, task) =>
-                {
-                    _logger.LogWarning($"Overall operation timed out after {timespan.TotalSeconds} seconds");
-                    await Task.CompletedTask;
-                });
-
-            // Define retry policy for 429 responses
-            AsyncRetryPolicy<HttpResponseMessage> retryPolicy = Policy
-                .HandleResult<HttpResponseMessage>(r => r.StatusCode == HttpStatusCode.TooManyRequests)
-                .WaitAndRetryAsync(
-                    retryCount: int.MaxValue, // Retry indefinitely within timeout
-                    sleepDurationProvider: (retryCount) =>
-                    {
-                        // Wait only after trying all keys once
-                        return retryCount % _apiKeys.Count == 0 ? TimeSpan.FromSeconds(1) : TimeSpan.Zero;
-                    },
-                    onRetryAsync: async (response, timespan, retryCount, context) =>
-                    {
-                        SwitchToNextKey();
-                        _logger.LogWarning($"Received 429. Switched to key index {_currentKeyIndex}. Retry attempt {retryCount}. Waiting {timespan.TotalSeconds} seconds.");
-                        await Task.CompletedTask;
-                    });
-
-            // Combine policies: timeout wraps retry
-            var combinedPolicy = timeoutPolicy.WrapAsync(retryPolicy);
-
-            try
-            {
-                var cts = new CancellationTokenSource();
-                var response = await combinedPolicy.ExecuteAsync(
-                    async ct =>
-                    {
-                        var request = new HttpRequestMessage(HttpMethod.Get, "https://your-api-endpoint.com");
-                        request.Headers.Add("Authorization", $"Bearer {_apiKeys[_currentKeyIndex]}");
-
-                        _logger.LogInformation($"Attempting request with key: {_apiKeys[_currentKeyIndex].Substring(0, 4)}...");
-
-                        var result = await _httpClient.SendAsync(request, ct);
-                        return result;
-                    },
-                    cts.Token);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    string content = await response.Content.ReadAsStringAsync();
-                    _logger.LogInformation($"Success! Response: {content}");
-                }
-                else
-                {
-                    _logger.LogError($"Failed with status code: {response.StatusCode}");
-                }
-            }
-            catch (TimeoutRejectedException)
-            {
-                _logger.LogError("Operation exceeded 10-second timeout");
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Unexpected error: {ex.Message}");
-                throw;
-            }
-        }
-
-        private void SwitchToNextKey()
-        {
-            _currentKeyIndex = (_currentKeyIndex + 1) % _apiKeys.Count;
-        }
-    }
-}
+project-root/
+├── functions/                 # Azure Functions (the 3 functions)
+│   ├── Function1/            # First Azure Function (e.g., ProcessOrder)
+│   │   ├── src/             # Source code for the function
+│   │   │   ├── index.js    # Entry point (e.g., for Node.js) or .cs (C#)
+│   │   │   └── handler.js  # Optional: Business logic separated from trigger
+│   │   ├── interfaces/      # Interface definitions (e.g., input/output schemas, API specs)
+│   │   │   └── schema.json # Example: JSON schema for HTTP trigger
+│   │   ├── tests/           # Unit/integration tests
+│   │   │   └── test.js
+│   │   ├── function.json    # Azure Function bindings (HTTP, Timer, etc.)
+│   │   └── host.json        # Optional: Function-specific config (if not shared)
+│   ├── Function2/            # Second Azure Function (e.g., SendNotification)
+│   │   ├── src/
+│   │   ├── interfaces/
+│   │   ├── tests/
+│   │   ├── function.json
+│   │   └── host.json
+│   ├── Function3/            # Third Azure Function (e.g., GenerateReport)
+│   │   ├── src/
+│   │   ├── interfaces/
+│   │   ├── tests/
+│   │   ├── function.json
+│   │   └── host.json
+├── services/                 # Shared services used across functions
+│   ├── Service1/            # First shared service (e.g., AuthService)
+│   │   ├── src/             # Service implementation
+│   │   │   └── auth.js
+│   │   ├── interfaces/      # Public interface (e.g., API contract, method signatures)
+│   │   │   └── auth-api.json
+│   │   ├── tests/           # Service-specific tests
+│   │   │   └── auth-test.js
+│   │   └── config/          # Service-specific config (e.g., keys, endpoints)
+│   ├── Service2/            # Second shared service (e.g., LoggingService)
+│   │   ├── src/
+│   │   ├── interfaces/
+│   │   ├── tests/
+│   │   └── config/
+│   ├── Service3/            # Third shared service (e.g., DatabaseService)
+│   │   ├── src/
+│   │   ├── interfaces/
+│   │   ├── tests/
+│   │   └── config/
+├── common/                  # Shared utilities or helpers (not full services)
+│   ├── utils.js            # General-purpose utilities
+│   └── constants.js         # Shared constants (e.g., error codes)
+├── docs/                    # Project documentation
+│   ├── architecture.md      # Overview of functions and services
+│   ├── api-specs/           # Consolidated API/interface specs
+│   └── deployment.md        # Azure deployment instructions
+├── scripts/                 # Build, deploy, or test scripts
+│   ├── deploy.sh           # Example: Azure CLI deployment script
+│   └── test-all.sh         # Run all tests
+├── config/                  # Global configuration
+│   ├── host.json           # Shared Function App config (e.g., logging, extensions)
+│   ├── local.settings.json # Local dev settings (e.g., connection strings)
+│   └── proxies.json        # Optional: API Gateway-like routing
+├── .azure/                  # Azure-specific config (optional)
+│   └── pipelines/          # CI/CD pipeline definitions (e.g., YAML for Azure DevOps)
+├── package.json             # Node.js dependencies (if using JS/TS)
+└── README.md                # Project overview and setup guide
