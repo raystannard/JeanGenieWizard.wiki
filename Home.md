@@ -1,18 +1,45 @@
-// Startup.cs
-using Microsoft.Azure.Functions.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection;
-
-[assembly: FunctionsStartup(typeof(MyFunctionApp.Startup))]
+using Microsoft.Extensions.Configuration;
+using Polly;
+using Polly.Extensions.Http;
+using System;
+using System.Net.Http;
 
 namespace MyFunctionApp
 {
-    public class Startup : FunctionsStartup
+    public class HttpPolicyFactory
     {
-        public override void Configure(IFunctionsHostBuilder builder)
+        private readonly IConfiguration _configuration;
+
+        public HttpPolicyFactory(IConfiguration configuration)
         {
-            // Register services with their interfaces
-            builder.Services.AddScoped<IS1, S1>();
-            builder.Services.AddScoped<IS2, S2>();
+            _configuration = configuration;
+        }
+
+        public IAsyncPolicy<HttpResponseMessage> GetTimeoutPolicy()
+        {
+            // Read timeout as a TimeSpan from config, default to 10 seconds if invalid
+            string timeoutString = _configuration["HttpSettings:Timeout"];
+            TimeSpan timeout = TimeSpan.FromSeconds(10); // Default fallback
+
+            if (!string.IsNullOrEmpty(timeoutString))
+            {
+                if (TimeSpan.TryParse(timeoutString, out TimeSpan parsedTimeout))
+                {
+                    timeout = parsedTimeout;
+                }
+            }
+
+            // Ensure a minimum sensible value
+            if (timeout <= TimeSpan.Zero)
+            {
+                timeout = TimeSpan.FromSeconds(10); // Fallback to default
+            }
+
+            // Define timeout policy with TimeSpan
+            return HttpPolicyExtensions
+                .HandleTransientHttpError() // Handles 5xx, 408, etc.
+                .Or<TimeoutRejectedException>() // Include timeout failures
+                .TimeoutAsync(timeout);
         }
     }
 }
