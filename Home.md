@@ -1,33 +1,28 @@
-using Microsoft.Extensions.Configuration;
-using Polly;
+using Microsoft.Azure.Functions.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http;
-using System.Threading.Tasks;
+
+[assembly: FunctionsStartup(typeof(MyFunctionApp.Startup))]
 
 namespace MyFunctionApp
 {
-    public class MyHttpService : IMyHttpService
+    public class Startup : FunctionsStartup
     {
-        private readonly HttpClient _httpClient;
-        private readonly IConfiguration _configuration;
-
-        public MyHttpService(HttpClient httpClient, IConfiguration configuration)
+        public override void Configure(IFunctionsHostBuilder builder)
         {
-            _httpClient = httpClient;
-            _configuration = configuration;
-        }
+            builder.Services.AddSingleton<HttpPolicyFactory>();
+            builder.Services.AddHttpClient<IMyHttpService, MyHttpService>(client =>
+            {
+                var config = builder.GetContext().Configuration;
+                client.BaseAddress = new Uri(config["HttpSettings:BaseUrl"]);
+            })
+            .AddPolicyHandler((serviceProvider, request) =>
+            {
+                var policyFactory = serviceProvider.GetRequiredService<HttpPolicyFactory>();
+                return policyFactory.GetRetryWithTimeoutPolicy();
+            });
 
-        public async Task<string> GetDataAsync(string endpoint)
-        {
-            // Get initial key from config if not set in context
-            var apiKeys = _configuration.GetSection("HttpSettings:ApiKeys").Get<string[]>() ?? new[] { "keya" };
-            string apiKey = Context.TryGetValue(PolicyContextItems.ContextKey, out var context) && context.TryGetValue("ApiKey", out var key) ? key.ToString() : apiKeys[0];
-
-            var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-            request.Headers.Add("Authorization", $"Bearer {apiKey}");
-
-            HttpResponseMessage response = await _httpClient.SendAsync(request);
-            response.EnsureSuccessStatusCode(); // Throws on non-2xx
-            return await response.Content.ReadAsStringAsync();
+            builder.Services.AddScoped<IMyHttpService, MyHttpService>();
         }
     }
 }
