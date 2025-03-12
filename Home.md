@@ -1,45 +1,33 @@
 using Microsoft.Extensions.Configuration;
 using Polly;
-using Polly.Extensions.Http;
-using System;
 using System.Net.Http;
+using System.Threading.Tasks;
 
 namespace MyFunctionApp
 {
-    public class HttpPolicyFactory
+    public class MyHttpService : IMyHttpService
     {
+        private readonly HttpClient _httpClient;
         private readonly IConfiguration _configuration;
 
-        public HttpPolicyFactory(IConfiguration configuration)
+        public MyHttpService(HttpClient httpClient, IConfiguration configuration)
         {
+            _httpClient = httpClient;
             _configuration = configuration;
         }
 
-        public IAsyncPolicy<HttpResponseMessage> GetTimeoutPolicy()
+        public async Task<string> GetDataAsync(string endpoint)
         {
-            // Read timeout as a TimeSpan from config, default to 10 seconds if invalid
-            string timeoutString = _configuration["HttpSettings:Timeout"];
-            TimeSpan timeout = TimeSpan.FromSeconds(10); // Default fallback
+            // Get initial key from config if not set in context
+            var apiKeys = _configuration.GetSection("HttpSettings:ApiKeys").Get<string[]>() ?? new[] { "keya" };
+            string apiKey = Context.TryGetValue(PolicyContextItems.ContextKey, out var context) && context.TryGetValue("ApiKey", out var key) ? key.ToString() : apiKeys[0];
 
-            if (!string.IsNullOrEmpty(timeoutString))
-            {
-                if (TimeSpan.TryParse(timeoutString, out TimeSpan parsedTimeout))
-                {
-                    timeout = parsedTimeout;
-                }
-            }
+            var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            request.Headers.Add("Authorization", $"Bearer {apiKey}");
 
-            // Ensure a minimum sensible value
-            if (timeout <= TimeSpan.Zero)
-            {
-                timeout = TimeSpan.FromSeconds(10); // Fallback to default
-            }
-
-            // Define timeout policy with TimeSpan
-            return HttpPolicyExtensions
-                .HandleTransientHttpError() // Handles 5xx, 408, etc.
-                .Or<TimeoutRejectedException>() // Include timeout failures
-                .TimeoutAsync(timeout);
+            HttpResponseMessage response = await _httpClient.SendAsync(request);
+            response.EnsureSuccessStatusCode(); // Throws on non-2xx
+            return await response.Content.ReadAsStringAsync();
         }
     }
 }
