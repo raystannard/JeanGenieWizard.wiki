@@ -1,135 +1,34 @@
-To view keyboard shortcuts, press question mark
-View keyboard shortcuts
-
-Home 
-
-Explore 
-
-6
-
-Notifications 
-
-Messages 
-
-Grok 
-
-Communities 
-
-Premium 
-
-Verified Orgs 
-
-Profile 
-
-More 
-
-Post
-
-Ray Stannard
-
-@rayfstannard
-
-Grok 3beta
-
-See new posts
-
-I want to develop a c# console app  for a sample size calculator such as the one at calculator.net
-
-Let's create a C# console application for a sample size calculator. This will calculate the required sample size for a survey or study based on common statistical parameters like confidence level, margin of error, and population proportion.
-Here's a sample implementation:
-csharp
-
-using System;
-
-class Program
+public class SampleSizeCalculator
 {
-    static void Main(string[] args)
+    /// <summary>
+    /// Calculates the required sample size based on statistical parameters
+    /// </summary>
+    /// <param name="confidenceLevel">Confidence level (90, 95, or 99)</param>
+    /// <param name="marginOfError">Margin of error (1-20)</param>
+    /// <param name="populationProportion">Population proportion (0-100)</param>
+    /// <param name="isFinitePopulation">True if population is finite</param>
+    /// <param name="populationSize">Population size (required if finite population)</param>
+    /// <returns>Required sample size rounded up to next integer</returns>
+    /// <exception cref="ArgumentException">Thrown when input parameters are invalid</exception>
+    public static double CalculateSampleSize(double confidenceLevel, 
+                                            double marginOfError, 
+                                            double populationProportion, 
+                                            bool isFinitePopulation, 
+                                            double populationSize)
     {
-        Console.WriteLine("Sample Size Calculator");
-        Console.WriteLine("---------------------");
+        // Validate inputs
+        if (confidenceLevel != 90 && confidenceLevel != 95 && confidenceLevel != 99)
+            throw new ArgumentException("Confidence level must be 90, 95, or 99");
 
-        try
-        {
-            // Get user inputs
-            double confidenceLevel = GetConfidenceLevel();
-            double marginOfError = GetMarginOfError();
-            double populationProportion = GetPopulationProportion();
-            bool isFinitePopulation = GetPopulationType();
-            double populationSize = 0;
+        if (marginOfError < 1 || marginOfError > 20)
+            throw new ArgumentException("Margin of error must be between 1 and 20");
 
-            if (isFinitePopulation)
-            {
-                populationSize = GetPopulationSize();
-            }
+        if (populationProportion < 0 || populationProportion > 100)
+            throw new ArgumentException("Population proportion must be between 0 and 100");
 
-            // Calculate sample size
-            double sampleSize = CalculateSampleSize(confidenceLevel, marginOfError, 
-                populationProportion, isFinitePopulation, populationSize);
+        if (isFinitePopulation && populationSize <= 0)
+            throw new ArgumentException("Population size must be greater than 0 when finite population is selected");
 
-            // Display result
-            Console.WriteLine($"\nRequired Sample Size: {Math.Ceiling(sampleSize)}");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error: {ex.Message}");
-        }
-    }
-
-    static double GetConfidenceLevel()
-    {
-        Console.Write("Enter confidence level (90, 95, or 99)%: ");
-        double cl = double.Parse(Console.ReadLine());
-        
-        if (cl != 90 && cl != 95 && cl != 99)
-            throw new Exception("Confidence level must be 90, 95, or 99");
-        
-        return cl;
-    }
-
-    static double GetMarginOfError()
-    {
-        Console.Write("Enter margin of error (1-20)%: ");
-        double moe = double.Parse(Console.ReadLine());
-        
-        if (moe < 1 || moe > 20)
-            throw new Exception("Margin of error must be between 1 and 20");
-        
-        return moe;
-    }
-
-    static double GetPopulationProportion()
-    {
-        Console.Write("Enter population proportion (0-100)% [50 if unknown]: ");
-        double pp = double.Parse(Console.ReadLine());
-        
-        if (pp < 0 || pp > 100)
-            throw new Exception("Population proportion must be between 0 and 100");
-        
-        return pp;
-    }
-
-    static bool GetPopulationType()
-    {
-        Console.Write("Is the population finite? (y/n): ");
-        string response = Console.ReadLine().ToLower();
-        
-        return response == "y";
-    }
-
-    static double GetPopulationSize()
-    {
-        Console.Write("Enter population size: ");
-        double ps = double.Parse(Console.ReadLine());
-        
-        if (ps <= 0)
-            throw new Exception("Population size must be greater than 0");
-        
-        return ps;
-    }
-
-    static double CalculateSampleSize(double confidenceLevel, double marginOfError, 
-        double populationProportion, bool isFinitePopulation, double populationSize)
-    {
         // Convert percentages to decimals
         marginOfError /= 100;
         populationProportion /= 100;
@@ -140,7 +39,7 @@ class Program
             90 => 1.645,
             95 => 1.96,
             99 => 2.576,
-            _ => throw new Exception("Invalid confidence level")
+            _ => throw new ArgumentException("Invalid confidence level")
         };
 
         // Calculate initial sample size (infinite population)
@@ -157,81 +56,31 @@ class Program
                         (sampleSize + populationSize - 1);
         }
 
-        return sampleSize;
+        // Return rounded up value
+        return Math.Ceiling(sampleSize);
     }
 }
 
-This sample size calculator includes:
-Input parameters:
-Confidence level (90%, 95%, or 99%)
+// Example usage in a console app:
+class Program
+{
+    static void Main(string[] args)
+    {
+        try
+        {
+            double sampleSize = SampleSizeCalculator.CalculateSampleSize(
+                confidenceLevel: 95,
+                marginOfError: 5,
+                populationProportion: 50,
+                isFinitePopulation: false,
+                populationSize: 0  // Ignored when isFinitePopulation is false
+            );
 
-Margin of error (1-20%)
-
-Population proportion (0-100%, typically 50% if unknown)
-
-Option for finite population with population size
-
-Features:
-Input validation
-
-Error handling
-
-Support for both infinite and finite populations
-
-Uses the standard sample size formula with z-scores
-
-The formula used:
-For infinite population: n = (Z² × p × (1-p)) / E²
-
-For finite population: n = (n₀ × N) / (n₀ + N - 1)
-Where:
-
-n = sample size
-
-Z = z-score
-
-p = population proportion
-
-E = margin of error
-
-N = population size
-
-n₀ = initial sample size
-
-To use this:
-Create a new C# console application in Visual Studio or your preferred IDE
-
-Replace the default code with this code
-
-Run the program
-
-Follow the prompts to enter the required values
-
-Example usage:
-```
-Sample Size Calculator
-Enter confidence level (90, 95, or 99)%: 95
-Enter margin of error (1-20)%: 5
-Enter population proportion (0-100)% [50 if unknown]: 50
-Is the population finite? (y/n): n
-Required Sample Size: 385
-
-You can enhance this further by:
-- Adding more confidence level options
-- Including confidence interval calculations
-- Adding file input/output
-- Creating a more user-friendly interface
-- Adding more detailed statistical outputs
-
-Would you like me to explain any part in more detail or add specific features to this calculator?
-
-Explain z-scores
-
-Statistical power analysis
-
-DeepSearch
-
-Think
-
-Edit Image
-
+            Console.WriteLine($"Required Sample Size: {sampleSize}");
+        }
+        catch (ArgumentException ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+}
