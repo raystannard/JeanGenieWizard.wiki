@@ -1,86 +1,57 @@
-public class SampleSizeCalculator
-{
-    /// <summary>
-    /// Calculates the required sample size based on statistical parameters
-    /// </summary>
-    /// <param name="confidenceLevel">Confidence level (90, 95, or 99)</param>
-    /// <param name="marginOfError">Margin of error (1-20)</param>
-    /// <param name="populationProportion">Population proportion (0-100)</param>
-    /// <param name="isFinitePopulation">True if population is finite</param>
-    /// <param name="populationSize">Population size (required if finite population)</param>
-    /// <returns>Required sample size rounded up to next integer</returns>
-    /// <exception cref="ArgumentException">Thrown when input parameters are invalid</exception>
-    public static double CalculateSampleSize(double confidenceLevel, 
-                                            double marginOfError, 
-                                            double populationProportion, 
-                                            bool isFinitePopulation, 
-                                            double populationSize)
-    {
-        // Validate inputs
-        if (confidenceLevel != 90 && confidenceLevel != 95 && confidenceLevel != 99)
-            throw new ArgumentException("Confidence level must be 90, 95, or 99");
-
-        if (marginOfError < 1 || marginOfError > 20)
-            throw new ArgumentException("Margin of error must be between 1 and 20");
-
-        if (populationProportion < 0 || populationProportion > 100)
-            throw new ArgumentException("Population proportion must be between 0 and 100");
-
-        if (isFinitePopulation && populationSize <= 0)
-            throw new ArgumentException("Population size must be greater than 0 when finite population is selected");
-
-        // Convert percentages to decimals
-        marginOfError /= 100;
-        populationProportion /= 100;
-
-        // Get z-score based on confidence level
-        double zScore = confidenceLevel switch
-        {
-            90 => 1.645,
-            95 => 1.96,
-            99 => 2.576,
-            _ => throw new ArgumentException("Invalid confidence level")
-        };
-
-        // Calculate initial sample size (infinite population)
-        double p = populationProportion;
-        double q = 1 - p;
-        double numerator = Math.Pow(zScore, 2) * p * q;
-        double denominator = Math.Pow(marginOfError, 2);
-        double sampleSize = numerator / denominator;
-
-        // Adjust for finite population if applicable
-        if (isFinitePopulation)
-        {
-            sampleSize = (sampleSize * populationSize) / 
-                        (sampleSize + populationSize - 1);
-        }
-
-        // Return rounded up value
-        return Math.Ceiling(sampleSize);
-    }
-}
-
-// Example usage in a console app:
-class Program
-{
-    static void Main(string[] args)
-    {
-        try
-        {
-            double sampleSize = SampleSizeCalculator.CalculateSampleSize(
-                confidenceLevel: 95,
-                marginOfError: 5,
-                populationProportion: 50,
-                isFinitePopulation: false,
-                populationSize: 0  // Ignored when isFinitePopulation is false
-            );
-
-            Console.WriteLine($"Required Sample Size: {sampleSize}");
-        }
-        catch (ArgumentException ex)
-        {
-            Console.WriteLine($"Error: {ex.Message}");
-        }
-    }
-}
+Function SampleSize(ConfidenceLevel As Double, MarginOfError As Double, _
+                   PopulationProportion As Double, IsFinite As Boolean, _
+                   PopulationSize As Double) As Variant
+    ' Input validation
+    If ConfidenceLevel <> 90 And ConfidenceLevel <> 95 And ConfidenceLevel <> 99 Then
+        SampleSize = CVErr(xlErrValue)
+        Exit Function
+    End If
+    
+    If MarginOfError < 1 Or MarginOfError > 20 Then
+        SampleSize = CVErr(xlErrValue)
+        Exit Function
+    End If
+    
+    If PopulationProportion < 0 Or PopulationProportion > 100 Then
+        SampleSize = CVErr(xlErrValue)
+        Exit Function
+    End If
+    
+    If IsFinite And PopulationSize <= 0 Then
+        SampleSize = CVErr(xlErrValue)
+        Exit Function
+    End If
+    
+    ' Get z-score based on confidence level
+    Dim zScore As Double
+    Select Case ConfidenceLevel
+        Case 90
+            zScore = 1.645
+        Case 95
+            zScore = 1.96
+        Case 99
+            zScore = 2.576
+    End Select
+    
+    ' Convert percentages to decimals
+    Dim moe As Double
+    moe = MarginOfError / 100
+    
+    Dim p As Double
+    p = PopulationProportion / 100
+    
+    Dim q As Double
+    q = 1 - p
+    
+    ' Calculate initial sample size (infinite population)
+    Dim sampleSize As Double
+    sampleSize = (zScore * zScore * p * q) / (moe * moe)
+    
+    ' Adjust for finite population if applicable
+    If IsFinite Then
+        sampleSize = (sampleSize * PopulationSize) / (sampleSize + PopulationSize - 1)
+    End If
+    
+    ' Return rounded up value
+    SampleSize = Application.WorksheetFunction.RoundUp(sampleSize, 0)
+End Function
